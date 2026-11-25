@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StockFlow — Quản lý kho</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+                    colors: { brand: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' } }
+                }
+            }
+        };
+    </script>
+    <style>
+        html, body { height: 100%; }
+        body { font-family: 'Inter', sans-serif; background: #05060f; color: #e2e8f0; }
+        .bg-blobs::before, .bg-blobs::after {
+            content: ''; position: fixed; z-index: -1; border-radius: 9999px; filter: blur(110px); opacity: .35; pointer-events: none;
+        }
+        .bg-blobs::before { width: 520px; height: 520px; background: #4f46e5; top: -140px; left: -120px; animation: float 14s ease-in-out infinite; }
+        .bg-blobs::after { width: 480px; height: 480px; background: #0ea5e9; bottom: -160px; right: -120px; animation: float 18s ease-in-out infinite reverse; }
+        @keyframes float { 0%,100% { transform: translate(0,0) } 50% { transform: translate(40px, 30px) } }
+
+        .glass { background: rgba(255,255,255,.045); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.08); }
+        .glass-strong { background: rgba(15,17,34,.65); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,.08); }
+
+        .input {
+            width: 100%; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #f1f5f9;
+            border-radius: 14px; padding: .72rem .95rem; font-size: .9rem; outline: none; transition: all .2s ease;
+        }
+        .input::placeholder { color: #64748b; }
+        .input:focus { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99,102,241,.18); background: rgba(255,255,255,.08); }
+        select.input option { background: #0f1122; color: #f1f5f9; }
+        .label { display: block; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; margin-bottom: .4rem; }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: .55rem; font-weight: 600; font-size: .9rem;
+            border-radius: 14px; padding: .72rem 1.2rem; transition: all .2s ease; cursor: pointer; user-select: none;
+        }
+        .btn:active:not(:disabled) { transform: scale(.97); }
+        .btn:disabled { opacity: .7; cursor: not-allowed; }
+        .btn-primary { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; box-shadow: 0 10px 24px -8px rgba(99,102,241,.6); }
+        .btn-primary:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 14px 30px -8px rgba(99,102,241,.75); transform: translateY(-1px); }
+        .btn-ghost { background: rgba(255,255,255,.06); color: #cbd5e1; border: 1px solid rgba(255,255,255,.1); }
+        .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,.12); color: #fff; }
+        .btn-danger { background: rgba(244,63,94,.12); color: #fda4af; border: 1px solid rgba(244,63,94,.25); }
+        .btn-danger:hover:not(:disabled) { background: rgba(244,63,94,.22); color: #fff; }
+
+        .spinner { width: 1em; height: 1em; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 9999px; animation: spin .7s linear infinite; display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .nav-item { display: flex; align-items: center; gap: .85rem; padding: .75rem 1rem; border-radius: 14px; color: #94a3b8; font-weight: 500; font-size: .92rem; transition: all .2s ease; cursor: pointer; position: relative; }
+        .nav-item:hover { color: #fff; background: rgba(255,255,255,.06); }
+        .nav-item.active { color: #fff; background: linear-gradient(90deg, rgba(99,102,241,.28), rgba(99,102,241,.06)); }
+        .nav-item.active::before { content: ''; position: absolute; left: -12px; top: 22%; bottom: 22%; width: 4px; border-radius: 4px; background: #818cf8; }
+        .nav-item i { width: 1.15rem; text-align: center; }
+
+        .view { display: none; animation: fadeUp .4s ease both; }
+        .view.active { display: block; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+        #toastRoot { position: fixed; top: 1.25rem; right: 1.25rem; z-index: 9999; display: flex; flex-direction: column; gap: .75rem; width: min(380px, calc(100vw - 2.5rem)); pointer-events: none; }
+        .toast { pointer-events: auto; position: relative; overflow: hidden; display: flex; gap: .85rem; align-items: flex-start; padding: .95rem 1rem; border-radius: 18px;
+            background: rgba(15,17,34,.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.1);
+            box-shadow: 0 20px 40px -12px rgba(0,0,0,.6); animation: toastIn .45s cubic-bezier(.2,.9,.3,1.2) both; }
+        .toast.out { animation: toastOut .3s ease forwards; }
+        .toast .t-icon { width: 2.25rem; height: 2.25rem; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; font-size: .95rem; }
+        .toast.success .t-icon { background: rgba(16,185,129,.18); color: #34d399; }
+        .toast.error .t-icon { background: rgba(244,63,94,.18); color: #fb7185; }
+        .toast.info .t-icon { background: rgba(99,102,241,.2); color: #a5b4fc; }
+        .toast .t-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left; animation: bar linear forwards; }
+        .toast.success .t-bar { background: linear-gradient(90deg,#10b981,#34d399); }
+        .toast.error .t-bar { background: linear-gradient(90deg,#f43f5e,#fb7185); }
+        .toast.info .t-bar { background: linear-gradient(90deg,#6366f1,#a5b4fc); }
+        @keyframes toastIn { from { opacity: 0; transform: translateX(60px) scale(.95); } to { opacity: 1; transform: none; } }
+        @keyframes toastOut { to { opacity: 0; transform: translateX(60px) scale(.95); } }
+        @keyframes bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+        .tbl { width: 100%; border-collapse: separate; border-spacing: 0; }
+        .tbl th { text-align: left; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #64748b; font-weight: 600; padding: .85rem 1rem; border-bottom: 1px solid rgba(255,255,255,.07); white-space: nowrap; }
+        .tbl td { padding: .9rem 1rem; border-bottom: 1px solid rgba(255,255,255,.05); font-size: .9rem; vertical-align: middle; }
+        .tbl tbody tr { transition: background .15s ease; }
+        .tbl tbody tr:hover { background: rgba(255,255,255,.04); }
+        .tbl tbody tr:last-child td { border-bottom: 0; }
+
+        .badge { display: inline-flex; align-items: center; gap: .35rem; padding: .22rem .65rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; }
+        .badge-green { background: rgba(16,185,129,.15); color: #34d399; }
+        .badge-amber { background: rgba(245,158,11,.15); color: #fbbf24; }
+        .badge-red { background: rgba(244,63,94,.15); color: #fb7185; }
+        .badge-indigo { background: rgba(99,102,241,.18); color: #a5b4fc; }
+
+        .seg { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; padding: .35rem; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+        .seg button { padding: .7rem; border-radius: 12px; font-weight: 600; font-size: .88rem; color: #94a3b8; transition: all .2s ease; }
+        .seg button.on-import { background: linear-gradient(135deg,#10b981,#059669); color: #fff; box-shadow: 0 8px 20px -8px rgba(16,185,129,.7); }
+        .seg button.on-export { background: linear-gradient(135deg,#f59e0b,#ea580c); color: #fff; box-shadow: 0 8px 20px -8px rgba(245,158,11,.7); }
+
+        .card-hover { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+        .card-hover:hover { transform: translateY(-3px); box-shadow: 0 24px 40px -18px rgba(99,102,241,.35); border-color: rgba(129,140,248,.35); }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+    </style>
+</head>
+
+<body class="bg-blobs antialiased">
+
+<div id="toastRoot"></div>
+
+<!-- AUTH VIEW -->
+<div id="authView" class="min-h-screen hidden items-center justify-center p-5">
+    <div class="w-full max-w-md">
+        <div class="text-center mb-8">
+            <div class="inline-grid place-items-center w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 shadow-lg shadow-indigo-500/40 mb-5">
+                <i class="fa-solid fa-cubes-stacked text-2xl text-white"></i>
+            </div>
+            <h1 class="text-3xl font-extrabold tracking-tight text-white">StockFlow</h1>
+            <p class="text-slate-400 mt-2 text-sm">Hệ thống quản lý kho hiện đại</p>
+        </div>
+
+        <div class="glass-strong rounded-2xl shadow-lg p-7">
+            <div class="seg mb-6">
+                <button id="tabLogin" type="button" class="on-import" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff">Đăng nhập</button>
+                <button id="tabRegister" type="button">Đăng ký</button>
+            </div>
+
+            <!-- Login Form -->
+            <form id="loginForm" class="space-y-4" autocomplete="on">
+                <div>
+                    <label class="label" for="loginEmail">Tên đăng nhập</label>
+                    <div class="relative">
+                        <i class="fa-regular fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="loginEmail" class="input" style="padding-left:2.6rem" type="text" placeholder="admin" required autocomplete="username" value="admin" />
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="loginPassword">Mật khẩu</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="loginPassword" class="input" style="padding-left:2.6rem" type="password" placeholder="••••••••" required autocomplete="current-password" value="123456" />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-full mt-2"><i class="fa-solid fa-right-to-bracket"></i><span>Đăng nhập</span></button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="registerForm" class="space-y-4 hidden" autocomplete="on">
+                <div>
+                    <label class="label" for="regUsername">Tên đăng nhập (Username)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user-tag absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="regUsername" class="input" style="padding-left:2.6rem" type="text" placeholder="minh2026" required autocomplete="username" />
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="regName">Họ và tên</label>
+                    <div class="relative">
+                        <i class="fa-regular fa-id-badge absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="regName" class="input" style="padding-left:2.6rem" type="text" placeholder="LE XUAN MINH" required autocomplete="name" />
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="regEmail">Email</label>
+                    <div class="relative">
+                        <i class="fa-regular fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="regEmail" class="input" style="padding-left:2.6rem" type="email" placeholder="you@company.com" required autocomplete="email" />
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="regPassword">Mật khẩu</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                        <input id="regPassword" class="input" style="padding-left:2.6rem" type="password" placeholder="Tối thiểu 6 ký tự" minlength="6" required autocomplete="new-password" />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-full mt-2"><i class="fa-solid fa-user-plus"></i><span>Tạo tài khoản</span></button>
+            </form>
+        </div>
+
+        <p class="text-center text-xs text-slate-500 mt-6">
+            API: <code id="apiBaseLabel" class="text-slate-400"></code>
+        </p>
+    </div>
+</div>
+
+<!-- APP VIEW -->
+<div id="appView" class="hidden h-screen">
+    <div id="overlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 hidden lg:hidden"></div>
+
+    <aside id="sidebar" class="glass-strong fixed inset-y-0 left-0 z-40 w-72 p-5 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-300">
+        <div class="flex items-center gap-3 px-2 mb-8 mt-1">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 grid place-items-center shadow-lg shadow-indigo-500/40">
+                <i class="fa-solid fa-cubes-stacked text-white"></i>
+            </div>
+            <div>
+                <div class="font-extrabold text-white tracking-tight leading-none">StockFlow</div>
+                <div class="text-[11px] text-slate-500 mt-1">Inventory Suite</div>
+            </div>
+        </div>
+
+        <nav class="space-y-1.5 flex-1">
+            <div class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-600">Menu</div>
+            <a class="nav-item active" data-nav="dashboard"><i class="fa-solid fa-chart-pie"></i>Tổng quan</a>
+            <a class="nav-item" data-nav="categories"><i class="fa-solid fa-layer-group"></i>Danh mục</a>
+            <a class="nav-item" data-nav="products"><i class="fa-solid fa-box-open"></i>Sản phẩm</a>
+            <a class="nav-item" data-nav="transactions"><i class="fa-solid fa-right-left"></i>Nhập / Xuất kho</a>
+        </nav>
+
+        <div class="glass rounded-2xl p-3.5 mt-4">
+            <div class="flex items-center gap-3">
+                <div id="userAvatar" class="w-10 h-10 rounded-xl bg-gradient-to-br from-fuchsia-500 to-indigo-500 grid place-items-center font-bold text-white">U</div>
+                <div class="min-w-0 flex-1">
+                    <div id="userName" class="text-sm font-semibold text-white truncate">User</div>
+                    <div class="text-[11px] text-emerald-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Đã xác thực</div>
+                </div>
+            </div>
+            <button id="logoutBtn" class="btn btn-danger w-full mt-3 !py-2.5"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Đăng xuất</span></button>
+        </div>
+    </aside>
+
+    <main class="lg:pl-72 h-screen overflow-y-auto">
+        <header class="sticky top-0 z-20 glass-strong !border-x-0 !border-t-0 px-5 lg:px-10 py-4 flex items-center gap-4">
+            <button id="menuBtn" class="lg:hidden btn btn-ghost !px-3.5 !py-2.5"><i class="fa-solid fa-bars"></i></button>
+            <div class="flex-1 min-w-0">
+                <h2 id="pageTitle" class="text-xl font-bold text-white tracking-tight">Tổng quan</h2>
+                <p id="pageSub" class="text-xs text-slate-500 mt-0.5">Theo dõi nhanh tình hình kho của bạn</p>
+            </div>
+            <div id="clock" class="hidden sm:block text-xs text-slate-400 font-medium"></div>
+        </header>
+
+        <div class="px-5 lg:px-10 py-8 max-w-7xl mx-auto">
+
+            <!-- Dashboard -->
+            <section id="view-dashboard" class="view active">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-sm font-semibold text-slate-400 uppercase tracking-widest">Số liệu tổng quan</h3>
+                    <button id="refreshStatsBtn" class="btn btn-ghost !py-2.5"><i class="fa-solid fa-rotate"></i><span>Refresh số liệu</span></button>
+                </div>
+
+                <div class="grid gap-5 md:grid-cols-3">
+                    <div class="glass rounded-2xl p-6 shadow-lg card-hover relative overflow-hidden">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-indigo-500/20 blur-2xl"></div>
+                        <div class="flex items-center justify-between">
+                            <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 text-indigo-300 grid place-items-center text-lg"><i class="fa-solid fa-box-open"></i></div>
+                            <span class="badge badge-indigo">Products</span>
+                        </div>
+                        <div id="statProducts" class="text-4xl font-extrabold text-white mt-5 tracking-tight">—</div>
+                        <div class="text-sm text-slate-400 mt-1">Tổng số sản phẩm</div>
+                    </div>
+
+                    <div class="glass rounded-2xl p-6 shadow-lg card-hover relative overflow-hidden">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-sky-500/20 blur-2xl"></div>
+                        <div class="flex items-center justify-between">
+                            <div class="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-300 grid place-items-center text-lg"><i class="fa-solid fa-layer-group"></i></div>
+                            <span class="badge" style="background:rgba(14,165,233,.15);color:#7dd3fc">Categories</span>
+                        </div>
+                        <div id="statCategories" class="text-4xl font-extrabold text-white mt-5 tracking-tight">—</div>
+                        <div class="text-sm text-slate-400 mt-1">Tổng danh mục</div>
+                    </div>
+
+                    <div class="glass rounded-2xl p-6 shadow-lg card-hover relative overflow-hidden">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-emerald-500/20 blur-2xl"></div>
+                        <div class="flex items-center justify-between">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-300 grid place-items-center text-lg"><i class="fa-solid fa-right-left"></i></div>
+                            <span class="badge badge-green">Transactions</span>
+                        </div>
+                        <div id="statTransactions" class="text-4xl font-extrabold text-white mt-5 tracking-tight">—</div>
+                        <div class="text-sm text-slate-400 mt-1">Tổng giao dịch kho</div>
+                    </div>
+                </div>
+
+                <div class="glass rounded-2xl shadow-lg mt-8 overflow-hidden">
+                    <div class="px-6 py-4 border-b border-white/5 flex items-center justify-between">
+                        <h4 class="font-semibold text-white">Giao dịch gần đây</h4>
+                        <span class="text-xs text-slate-500">Tối đa 6 bản ghi</span>
+                    </div>
+                    <div id="recentTx" class="p-2"></div>
+                </div>
+            </section>
+
+            <!-- Categories -->
+            <section id="view-categories" class="view">
+                <div class="grid gap-6 lg:grid-cols-3">
+                    <div class="glass rounded-2xl shadow-lg p-6 h-fit lg:sticky lg:top-28">
+                        <h3 class="font-bold text-white text-lg mb-1">Thêm danh mục</h3>
+                        <p class="text-xs text-slate-500 mb-5">Tạo nhóm để phân loại sản phẩm</p>
+                        <form id="categoryForm" class="space-y-4">
+                            <div>
+                                <label class="label" for="catName">Tên danh mục</label>
+                                <input id="catName" class="input" type="text" placeholder="VD: Điện tử" required />
+                            </div>
+                            <div>
+                                <label class="label" for="catDesc">Mô tả (tuỳ chọn)</label>
+                                <textarea id="catDesc" class="input" rows="3" placeholder="Mô tả ngắn về danh mục..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-full"><i class="fa-solid fa-plus"></i><span>Thêm danh mục</span></button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-white text-lg">Danh sách danh mục <span id="catCount" class="badge badge-indigo ml-2">0</span></h3>
+                            <button id="reloadCatBtn" class="btn btn-ghost !py-2.5"><i class="fa-solid fa-rotate"></i><span>Tải lại</span></button>
+                        </div>
+                        <div id="categoryList" class="grid gap-4 sm:grid-cols-2"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Products -->
+            <section id="view-products" class="view">
+                <div class="grid gap-6 xl:grid-cols-3">
+                    <div class="glass rounded-2xl shadow-lg p-6 h-fit xl:sticky xl:top-28">
+                        <h3 class="font-bold text-white text-lg mb-1">Thêm sản phẩm</h3>
+                        <p class="text-xs text-slate-500 mb-5">Khai báo sản phẩm mới vào kho</p>
+                        <form id="productForm" class="space-y-4">
+                            <div>
+                                <label class="label" for="prodSku">Mã SKU</label>
+                                <input id="prodSku" class="input" type="text" placeholder="VD: SP-001" required />
+                            </div>
+                            <div>
+                                <label class="label" for="prodName">Tên sản phẩm</label>
+                                <input id="prodName" class="input" type="text" placeholder="VD: Bàn phím cơ" required />
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="label" for="prodPrice">Giá (VNĐ)</label>
+                                    <input id="prodPrice" class="input" type="number" min="0" step="any" placeholder="0" required />
+                                </div>
+                                <div>
+                                    <label class="label" for="prodStock">Số lượng tồn</label>
+                                    <input id="prodStock" class="input" type="number" min="0" step="1" placeholder="0" required />
+                                </div>
+                            </div>
+                            <div>
+                                <label class="label" for="prodCategory">Danh mục</label>
+                                <select id="prodCategory" class="input" required>
+                                    <option value="">— Chọn danh mục —</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-full"><i class="fa-solid fa-plus"></i><span>Thêm sản phẩm</span></button>
+                        </form>
+                    </div>
+
+                    <div class="xl:col-span-2">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <h3 class="font-bold text-white text-lg">Danh sách sản phẩm <span id="prodCount" class="badge badge-indigo ml-2">0</span></h3>
+                            <div class="flex gap-2 items-center">
+                                <div class="relative">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-sm"></i>
+                                    <input id="prodSearch" class="input !py-2.5" style="padding-left:2.4rem;width:200px" type="text" placeholder="Tìm theo tên / ID" />
+                                </div>
+                                <button id="reloadProdBtn" class="btn btn-ghost !py-2.5"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                        </div>
+                        <div class="glass rounded-2xl shadow-lg overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="tbl">
+                                    <thead>
+                                    <tr>
+                                        <th>ID</th><th>SKU & Tên</th><th>Danh mục</th><th>Giá</th><th>Tồn kho</th><th></th>
+                                    </tr>
+                                    </thead>
+                                    <tbody id="productBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Transactions -->
+            <section id="view-transactions" class="view">
+                <div class="grid gap-6 lg:grid-cols-5">
+                    <div class="glass rounded-2xl shadow-lg p-6 h-fit lg:col-span-2 lg:sticky lg:top-28">
+                        <h3 class="font-bold text-white text-lg mb-1">Giao dịch kho</h3>
+                        <p class="text-xs text-slate-500 mb-5">Nhập hàng vào kho hoặc xuất hàng ra</p>
+                        <form id="txForm" class="space-y-4">
+                            <div>
+                                <label class="label" for="txProduct">Product ID</label>
+                                <input id="txProduct" list="txProductList" class="input" type="text" placeholder="Chọn hoặc nhập ID sản phẩm" required autocomplete="off" />
+                                <datalist id="txProductList"></datalist>
+                                <div id="txProductHint" class="text-xs text-slate-500 mt-1.5 min-h-[1rem]"></div>
+                            </div>
+
+                            <div>
+                                <label class="label">Loại giao dịch</label>
+                                <div class="seg" id="txTypeSeg">
+                                    <button type="button" data-type="IMPORT" class="on-import"><i class="fa-solid fa-arrow-down-to-line mr-1.5"></i>IMPORT</button>
+                                    <button type="button" data-type="EXPORT"><i class="fa-solid fa-arrow-up-from-line mr-1.5"></i>EXPORT</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="label" for="txQty">Số lượng</label>
+                                <input id="txQty" class="input" type="number" min="1" step="1" placeholder="0" required />
+                            </div>
+                            <div>
+                                <label class="label" for="txNote">Ghi chú</label>
+                                <textarea id="txNote" class="input" rows="3" placeholder="VD: Nhập hàng lô tháng 11..."></textarea>
+                            </div>
+                            <button type="submit" id="txSubmit" class="btn btn-primary w-full"><i class="fa-solid fa-circle-check"></i><span>Xác nhận giao dịch</span></button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-3">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-white text-lg">Lịch sử giao dịch <span id="txCount" class="badge badge-indigo ml-2">0</span></h3>
+                            <button id="reloadTxBtn" class="btn btn-ghost !py-2.5"><i class="fa-solid fa-rotate"></i><span>Tải lại</span></button>
+                        </div>
+                        <div class="glass rounded-2xl shadow-lg overflow-hidden">
+                            <div id="txList" class="p-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+</div>
+
+<script>
+    const CONFIG = {
+        API_BASE: '',
+        endpoints: {
+            login:        '/api/v1/auth/login',
+            register:     '/api/v1/auth/register',
+            categories:   '/api/v1/categories',
+            products:     '/api/v1/products',
+            transactions: '/api/v1/transactions'
+        },
+        fields: {
+            loginIdentifier: 'username',
+            registerName:    'fullName',
+            registerIdentifier: 'username',
+            productStock:    'quantity',
+            productCategory: 'categoryId',
+            txProduct:       'productId',
+            txQuantity:      'quantity',
+            txNote:          'note'
+        }
+    };
+
+    const $  = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+    const state = {
+        token: localStorage.getItem('sf_token') || null,
+        user:  safeParse(localStorage.getItem('sf_user')),
+        categories: [],
+        products: [],
+        transactions: [],
+        txType: 'IMPORT',
+        txSupported: true
+    };
+
+    function safeParse(s) { try { return JSON.parse(s); } catch { return null; } }
+
+    function escapeHtml(v) {
+        return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function formatMoney(n) {
+        const num = Number(n);
+        if (!isFinite(num)) return escapeHtml(n ?? '—');
+        return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(num);
+    }
+
+    function formatDate(v) {
+        if (!v) return '—';
+        const d = new Date(v);
+        if (isNaN(d)) return escapeHtml(v);
+        return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function toast(type, title, message = '', duration = 4200) {
+        const icons = { success: 'fa-circle-check', error: 'fa-circle-xmark', info: 'fa-circle-info' };
+        const el = document.createElement('div');
+        el.className = `toast ${type}`;
+        el.innerHTML = `
+        <div class="t-icon"><i class="fa-solid ${icons[type] || icons.info}"></i></div>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-semibold text-white">${escapeHtml(title)}</div>
+          ${message ? `<div class="text-xs text-slate-400 mt-0.5 break-words">${escapeHtml(message)}</div>` : ''}
+        </div>
+        <button class="text-slate-500 hover:text-white transition" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+        <div class="t-bar" style="animation-duration:${duration}ms"></div>`;
+        const root = $('#toastRoot');
+        root.appendChild(el);
+        let closed = false;
+        const close = () => {
+            if (closed) return; closed = true;
+            el.classList.add('out');
+            setTimeout(() => el.remove(), 300);
+        };
+        $('button', el).addEventListener('click', close);
+        setTimeout(close, duration);
+    }
+    const toastOk  = (t, m) => toast('success', t, m);
+    const toastErr = (t, m) => toast('error', t, m, 5500);
+
+    function setLoading(btn, loading, loadingText) {
+        if (!btn) return;
+        if (loading) {
+            if (btn.dataset.loading === '1') return;
+            btn.dataset.loading = '1';
+            btn.dataset.html = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner"></span><span>${escapeHtml(loadingText || 'Đang xử lý...')}</span>`;
+        } else {
+            btn.disabled = false;
+            if (btn.dataset.html !== undefined) btn.innerHTML = btn.dataset.html;
+            btn.dataset.loading = '0';
+        }
+    }
+
+    async function withLoading(btn, fn, loadingText) {
+        setLoading(btn, true, loadingText);
+        try { return await fn(); }
+        finally { setLoading(btn, false); }
+    }
+
+    async function api(path, { method = 'GET', body, auth = true } = {}) {
+        const headers = { 'Accept': 'application/json' };
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        if (auth && state.token) headers['Authorization'] = `Bearer ${state.token}`;
+
+        let res;
+        try {
+            res = await fetch(CONFIG.API_BASE + path, {
+                method,
+                headers,
+                body: body !== undefined ? JSON.stringify(body) : undefined
+            });
+        } catch (e) {
+            const err = new Error('Không thể kết nối tới máy chủ.');
+            err.network = true;
+            throw err;
+        }
+
+        const text = await res.text();
+        let data = null;
+        if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+
+        if (!res.ok) {
+            let msg = res.statusText || `Lỗi ${res.status}`;
+            if (data && typeof data === 'object') {
+                msg = data.message || data.error || data.detail || data.title || msg;
+            } else if (typeof data === 'string' && data) { msg = data.slice(0, 200); }
+            const err = new Error(msg);
+            err.status = res.status;
+            if (res.status === 401 && auth && state.token) {
+                forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+            }
+            throw err;
+        }
+        return data;
+    }
+
+    // --- HÀM EXTRACT LIST BỊ THIẾU KÝ HIỆU .content (GÂY LỖI SẢN PHẨM HIỆN SỐ 0) ---
+    function extractList(data) {
+        if (Array.isArray(data)) return data;
+        if (!data || typeof data !== 'object') return [];
+
+        // Bóc tách cấu trúc lồng 2 lớp của Backend: { status: 200, data: { content: [...] } }
+        if (data.data && Array.isArray(data.data.content)) return data.data.content;
+
+        if (Array.isArray(data.content)) return data.content;
+        if (Array.isArray(data.data)) return data.data;
+
+        const keys = ['items', 'results', 'rows', 'categories', 'products', 'transactions', 'records'];
+        for (const k of keys) {
+            if (Array.isArray(data[k])) return data[k];
+            if (data.data && Array.isArray(data.data[k])) return data.data[k];
+        }
+        return [];
+    }
+
+    function extractToken(data) {
+        if (!data) return null;
+        if (typeof data === 'string') return data;
+        return data.token || data.accessToken || data.access_token || data.jwt ||
+            (data.data && extractToken(data.data)) || null;
+    }
+
+    const getId = o => o?.id ?? o?._id ?? o?.productId ?? o?.categoryId ?? '';
+
+    function showAuth() {
+        $('#appView').classList.add('hidden');
+        $('#authView').classList.remove('hidden');
+        $('#authView').classList.add('flex');
+    }
+
+    function showApp() {
+        $('#authView').classList.add('hidden');
+        $('#authView').classList.remove('flex');
+        $('#appView').classList.remove('hidden');
+        const name = state.user?.name || state.user?.email || 'User';
+        $('#userName').textContent = name;
+        $('#userAvatar').textContent = name.trim().charAt(0).toUpperCase() || 'U';
+        navigate('dashboard');
+        loadAll();
+    }
+
+    function forceLogout(message) {
+        state.token = null; state.user = null;
+        localStorage.removeItem('sf_token'); localStorage.removeItem('sf_user');
+        showAuth();
+        if (message) toast('info', 'Đã đăng xuất', message);
+    }
+
+    function switchAuthTab(tab) {
+        const login = tab === 'login';
+        $('#loginForm').classList.toggle('hidden', !login);
+        $('#registerForm').classList.toggle('hidden', login);
+        const on = 'background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff';
+        $('#tabLogin').style.cssText = login ? on : '';
+        $('#tabRegister').style.cssText = login ? '' : on;
+    }
+    $('#tabLogin').addEventListener('click', () => switchAuthTab('login'));
+    $('#tabRegister').addEventListener('click', () => switchAuthTab('register'));
+
+    $('#loginForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', e.target);
+        const username = $('#loginEmail').value.trim();
+        const password = $('#loginPassword').value;
+        await withLoading(btn, async () => {
+            try {
+                const data = await api(CONFIG.endpoints.login, {
+                    method: 'POST', auth: false,
+                    body: { username, password }
+                });
+                const token = extractToken(data);
+                if (!token) throw new Error('Không tìm thấy token trong phản hồi.');
+                state.token = token;
+                const u = (data && typeof data === 'object') ? (data.user || data.data?.user || {}) : {};
+                state.user = { name: u.fullName || u.username || username, email: u.email || username };
+                localStorage.setItem('sf_token', token);
+                localStorage.setItem('sf_user', JSON.stringify(state.user));
+                toastOk('Đăng nhập thành công');
+                e.target.reset();
+                showApp();
+            } catch (err) { toastErr('Đăng nhập thất bại', err.message); }
+        }, 'Đang đăng nhập...');
+    });
+
+    $('#registerForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', e.target);
+        const username = $('#regUsername').value.trim();
+        const fullName = $('#regName').value.trim();
+        const email = $('#regEmail').value.trim();
+        const password = $('#regPassword').value;
+        await withLoading(btn, async () => {
+            try {
+                await api(CONFIG.endpoints.register, {
+                    method: 'POST', auth: false,
+                    body: { username, fullName, email, password }
+                });
+                toastOk('Đăng ký thành công', 'Hãy đăng nhập bằng tài khoản vừa tạo.');
+                $('#loginEmail').value = username;
+                $('#loginPassword').value = '';
+                e.target.reset();
+                switchAuthTab('login');
+                $('#loginPassword').focus();
+            } catch (err) { toastErr('Đăng ký thất bại', err.message); }
+        }, 'Đang tạo tài khoản...');
+    });
+
+    $('#logoutBtn').addEventListener('click', () => {
+        forceLogout();
+        toastOk('Đã đăng xuất');
+    });
+
+    const PAGES = {
+        dashboard:    ['Tổng quan', 'Theo dõi nhanh tình hình kho'],
+        categories:   ['Danh mục', 'Quản lý các nhóm sản phẩm'],
+        products:     ['Sản phẩm', 'Danh sách và thông tin tồn kho'],
+        transactions: ['Nhập / Xuất kho', 'Ghi nhận biến động hàng hoá']
+    };
+
+    function navigate(page) {
+        $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${page}`));
+        $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.nav === page));
+        $('#pageTitle').textContent = PAGES[page][0];
+        $('#pageSub').textContent = PAGES[page][1];
+        closeSidebar();
+        $('main').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    $$('.nav-item').forEach(n => n.addEventListener('click', () => navigate(n.dataset.nav)));
+
+    function openSidebar() { $('#sidebar').classList.remove('-translate-x-full'); $('#overlay').classList.remove('hidden'); }
+    function closeSidebar() { $('#sidebar').classList.add('-translate-x-full'); $('#overlay').classList.add('hidden'); }
+    $('#menuBtn').addEventListener('click', openSidebar);
+    $('#overlay').addEventListener('click', closeSidebar);
+
+    function tickClock() {
+        $('#clock').textContent = new Date().toLocaleString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+    tickClock(); setInterval(tickClock, 30000);
+
+    async function loadCategories(silent = false) {
+        try {
+            const data = await api(CONFIG.endpoints.categories);
+            state.categories = extractList(data);
+            renderCategories();
+            renderCategorySelect();
+            updateStats();
+        } catch (err) {
+            if (!silent) toastErr('Không tải được danh mục', err.message);
+        }
+    }
+
+    function renderCategories() {
+        $('#catCount').textContent = state.categories.length;
+        const box = $('#categoryList');
+        if (!state.categories.length) {
+            box.innerHTML = emptyState('fa-layer-group', 'Chưa có danh mục nào', 'Hãy thêm danh mục đầu tiên.', 'sm:col-span-2');
+            return;
+        }
+        box.innerHTML = state.categories.map(c => `
+        <div class="glass rounded-2xl p-5 shadow-lg card-hover">
+          <div class="flex items-start justify-between gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500/30 to-sky-500/20 text-indigo-200 grid place-items-center"><i class="fa-solid fa-tag"></i></div>
+            <div class="flex items-center gap-2">
+              <button class="badge badge-indigo hover:brightness-125 transition" data-copy="${escapeHtml(getId(c))}" title="Sao chép ID">
+                <i class="fa-regular fa-copy"></i> ID: ${escapeHtml(getId(c))}
+              </button>
+              <button class="badge badge-red hover:brightness-125 transition !py-1" data-delete-cat="${escapeHtml(getId(c))}" title="Xóa danh mục">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          <div class="font-semibold text-white mt-4">${escapeHtml(c.name)}</div>
+          <div class="text-xs text-slate-400 mt-1 line-clamp-2">${escapeHtml(c.description || 'Không có mô tả')}</div>
+        </div>`).join('');
+    }
+
+    function renderCategorySelect() {
+        const sel = $('#prodCategory');
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">— Chọn danh mục —</option>' +
+            state.categories.map(c => `<option value="${escapeHtml(getId(c))}">${escapeHtml(c.name)} (ID: ${escapeHtml(getId(c))})</option>`).join('');
+        sel.value = cur;
+    }
+
+    $('#categoryForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', e.target);
+        const body = { name: $('#catName').value.trim() };
+        const desc = $('#catDesc').value.trim();
+        if (desc) body.description = desc;
+        await withLoading(btn, async () => {
+            try {
+                await api(CONFIG.endpoints.categories, { method: 'POST', body });
+                toastOk('Đã thêm danh mục', body.name);
+                e.target.reset();
+                await loadCategories(true);
+            } catch (err) { toastErr('Thêm danh mục thất bại', err.message); }
+        }, 'Đang lưu...');
+    });
+
+    $('#reloadCatBtn').addEventListener('click', async e => {
+        await withLoading(e.currentTarget, async () => { await loadCategories(); toastOk('Đã tải lại'); }, 'Đang tải...');
+    });
+
+    function productCategoryId(p) {
+        return p?.categoryId ?? p?.category?.id ?? p?.category_id ?? '';
+    }
+    function productCategoryName(p) {
+        if (p?.category && typeof p.category === 'object') return p.category.name;
+        if (p?.categoryName) return p.categoryName;
+        const id = productCategoryId(p);
+        const c = state.categories.find(item => String(getId(item)) === String(id));
+        return c ? c.name : (id !== '' ? `#${id}` : '—');
+    }
+    function productStock(p) {
+        return p?.quantity ?? p?.stockQuantity ?? p?.stock ?? 0;
+    }
+    function productSku(p) {
+        return p?.sku ?? '—';
+    }
+
+    async function loadProducts(silent = false) {
+        try {
+            const data = await api(CONFIG.endpoints.products);
+            state.products = extractList(data);
+            renderProducts();
+            renderTxProductList();
+            renderCategories();
+            updateStats();
+        } catch (err) {
+            if (!silent) toastErr('Không tải được sản phẩm', err.message);
+        }
+    }
+
+    function stockBadge(n) {
+        const val = Number(n);
+        if (val <= 0) return `<span class="badge badge-red">Hết hàng · ${val}</span>`;
+        if (val < 10) return `<span class="badge badge-amber">Sắp hết · ${val}</span>`;
+        return `<span class="badge badge-green">${val}</span>`;
+    }
+
+    function renderProducts() {
+        const q = $('#prodSearch').value.trim().toLowerCase();
+        const list = state.products.filter(p => !q || String(p.name || '').toLowerCase().includes(q) || String(getId(p)).toLowerCase().includes(q) || String(productSku(p)).toLowerCase().includes(q));
+        $('#prodCount').textContent = state.products.length;
+        const body = $('#productBody');
+        if (!list.length) {
+            body.innerHTML = `<tr><td colspan="6">${emptyState('fa-box-open', 'Không tìm thấy sản phẩm', '')}</td></tr>`;
+            return;
+        }
+        body.innerHTML = list.map(p => `
+        <tr>
+          <td>
+            <button class="badge badge-indigo hover:brightness-125 transition" data-copy="${escapeHtml(getId(p))}" title="Sao chép ID">
+              <i class="fa-regular fa-copy"></i> ${escapeHtml(getId(p))}
+            </button>
+          </td>
+          <td>
+            <div class="font-semibold text-white">${escapeHtml(p.name)}</div>
+            <div class="text-[11px] text-slate-400 font-mono mt-0.5">SKU: ${escapeHtml(productSku(p))}</div>
+          </td>
+          <td class="text-slate-300">${escapeHtml(productCategoryName(p))}</td>
+          <td class="font-medium text-slate-200 whitespace-nowrap">${formatMoney(p.price)}</td>
+          <td>${stockBadge(productStock(p))}</td>
+          <td class="text-right">
+            <button class="btn btn-ghost !py-1.5 !px-3 !text-xs" data-tx="${escapeHtml(getId(p))}"><i class="fa-solid fa-right-left"></i>Giao dịch</button>
+          </td>
+        </tr>`).join('');
+    }
+    $('#prodSearch').addEventListener('input', renderProducts);
+
+    $('#productForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', e.target);
+        const catVal = $('#prodCategory').value;
+        const body = {
+            sku: $('#prodSku').value.trim(),
+            name: $('#prodName').value.trim(),
+            price: Number($('#prodPrice').value),
+            quantity: parseInt($('#prodStock').value, 10),
+            categoryId: /^\d+$/.test(catVal) ? Number(catVal) : catVal
+        };
+        if (!catVal) return toastErr('Thiếu thông tin', 'Vui lòng chọn danh mục.');
+        await withLoading(btn, async () => {
+            try {
+                await api(CONFIG.endpoints.products, { method: 'POST', body });
+                toastOk('Đã thêm sản phẩm', body.name);
+                e.target.reset();
+                await loadProducts(true);
+            } catch (err) { toastErr('Thêm sản phẩm thất bại', err.message); }
+        }, 'Đang lưu...');
+    });
+
+    $('#reloadProdBtn').addEventListener('click', async e => {
+        await withLoading(e.currentTarget, async () => { await Promise.all([loadCategories(true), loadProducts()]); toastOk('Đã tải lại'); }, '');
+    });
+
+    function renderTxProductList() {
+        $('#txProductList').innerHTML = state.products.map(p =>
+            `<option value="${escapeHtml(getId(p))}">${escapeHtml(p.name)} (SKU: ${escapeHtml(productSku(p))}) — tồn: ${escapeHtml(productStock(p))}</option>`).join('');
+        updateTxHint();
+    }
+
+    function updateTxHint() {
+        const v = $('#txProduct').value.trim();
+        const hint = $('#txProductHint');
+        if (!v) { hint.innerHTML = ''; return; }
+        const p = state.products.find(item => String(getId(item)) === v);
+        hint.innerHTML = p
+            ? `<span class="text-emerald-400"><i class="fa-solid fa-check"></i> ${escapeHtml(p.name)}</span> · tồn: <b class="text-slate-300">${escapeHtml(productStock(p))}</b>`
+            : `<span class="text-amber-400">ID chưa có trong danh sách</span>`;
+    }
+    $('#txProduct').addEventListener('input', updateTxHint);
+
+    function setTxType(type) {
+        state.txType = type;
+        $$('#txTypeSeg button').forEach(b => {
+            const active = b.dataset.type === type;
+            b.className = active ? (type === 'IMPORT' ? 'on-import' : 'on-export') : '';
+        });
+    }
+    $$('#txTypeSeg button').forEach(b => b.addEventListener('click', () => setTxType(b.dataset.type)));
+
+    async function loadTransactions(silent = false) {
+        try {
+            const data = await api(CONFIG.endpoints.transactions);
+            state.transactions = extractList(data);
+            state.txSupported = true;
+
+            // Đọc đúng totalElements bên trong lớp data.data của ApiResponse<Page<...>>
+            const pageObj = (data && data.data && !Array.isArray(data.data)) ? data.data : data;
+            if (pageObj && typeof pageObj === 'object' && !Array.isArray(pageObj)) {
+                state.txTotal = pageObj.totalElements ?? pageObj.total ?? pageObj.count ?? null;
+            } else {
+                state.txTotal = null;
+            }
+        } catch (err) {
+            console.error("Lỗi tải lịch sử giao dịch:", err);
+            state.txSupported = false;
+            state.transactions = [];
+            state.txTotal = null;
+            if (!silent) toast('info', 'Chưa lấy được lịch sử giao dịch', err.message);
+        }
+        renderTransactions();
+        renderRecentTx();
+        updateStats();
+    }
+
+    function txRow(t) {
+        const type = String(t.type || t.transactionType || '').toUpperCase();
+        const isImport = type === 'IMPORT' || type === 'IN';
+        const pid = t.productId ?? t.product?.id;
+        const pname = t.productName || t.product?.name || state.products.find(item => String(getId(item)) === String(pid))?.name || `#${pid ?? '?'}`;
+        const qty = t.quantity ?? t.amount ?? 0;
+        const when = t.createdAt || t.timestamp || t.date;
+        return `
+        <div class="flex items-center gap-4 px-4 py-3.5 rounded-xl hover:bg-white/5 transition">
+          <div class="w-10 h-10 rounded-xl grid place-items-center ${isImport ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">
+            <i class="fa-solid ${isImport ? 'fa-arrow-down' : 'fa-arrow-up'}"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-semibold text-white truncate">${escapeHtml(pname)}</div>
+            <div class="text-xs text-slate-500 truncate">${escapeHtml(t.note || 'Không có ghi chú')} · ${formatDate(when)}</div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold ${isImport ? 'text-emerald-400' : 'text-amber-400'}">${isImport ? '+' : '−'}${escapeHtml(qty)}</div>
+            <div class="text-[10px] font-semibold tracking-wider ${isImport ? 'text-emerald-500/80' : 'text-amber-500/80'}">${escapeHtml(type || '—')}</div>
+          </div>
+        </div>`;
+    }
+
+    function renderTransactions() {
+        $('#txCount').textContent = state.txTotal ?? state.transactions.length;
+        const box = $('#txList');
+        if (!state.transactions.length) {
+            box.innerHTML = emptyState('fa-right-left', 'Chưa có giao dịch nào', '');
+            return;
+        }
+        // Backend đã sắp xếp DESC (mới nhất lên đầu) nên bỏ .reverse()
+        box.innerHTML = state.transactions.map(txRow).join('');
+    }
+
+    function renderRecentTx() {
+        const box = $('#recentTx');
+        if (!state.transactions.length) {
+            box.innerHTML = emptyState('fa-clock-rotate-left', 'Chưa có giao dịch', '');
+            return;
+        }
+        // Backend đã sắp xếp DESC (mới nhất lên đầu) nên lấy trực tiếp 6 phần tử đầu
+        box.innerHTML = state.transactions.slice(0, 6).map(txRow).join('');
+    }
+
+    $('#txForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('#txSubmit');
+        const pidRaw = $('#txProduct').value.trim();
+        const qty = parseInt($('#txQty').value, 10);
+        const note = $('#txNote').value.trim();
+        if (!pidRaw) return toastErr('Thiếu thông tin', 'Vui lòng nhập Product ID.');
+        if (!(qty > 0)) return toastErr('Số lượng không hợp lệ');
+
+        const body = {
+            [CONFIG.fields.txProduct]: /^\d+$/.test(pidRaw) ? Number(pidRaw) : pidRaw,
+            [CONFIG.fields.txQuantity]: qty,
+            type: state.txType
+        };
+        if (note) body[CONFIG.fields.txNote] = note;
+
+        await withLoading(btn, async () => {
+            try {
+                await api(CONFIG.endpoints.transactions, { method: 'POST', body });
+                toastOk(state.txType === 'IMPORT' ? 'Nhập kho thành công' : 'Xuất kho thành công');
+                $('#txQty').value = ''; $('#txNote').value = '';
+                await Promise.all([loadProducts(true), loadTransactions(true)]);
+                updateTxHint();
+            } catch (err) { toastErr('Giao dịch thất bại', err.message); }
+        }, 'Đang xử lý...');
+    });
+
+    $('#reloadTxBtn').addEventListener('click', async e => {
+        await withLoading(e.currentTarget, async () => { await loadTransactions(); }, 'Đang tải...');
+    });
+
+    function animateNumber(el, to) {
+        const from = parseInt(el.dataset.v || '0', 10) || 0;
+        el.dataset.v = to;
+        const start = performance.now(), dur = 600;
+        const step = now => {
+            const t = Math.min(1, (now - start) / dur);
+            const eased = 1 - Math.pow(1 - t, 3);
+            el.textContent = Math.round(from + (to - from) * eased).toLocaleString('vi-VN');
+            if (t < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
+    function updateStats() {
+        animateNumber($('#statProducts'), state.products.length);
+        animateNumber($('#statCategories'), state.categories.length);
+        const el = $('#statTransactions');
+        if (state.txSupported) animateNumber(el, state.txTotal ?? state.transactions.length);
+        else { el.textContent = 'N/A'; el.dataset.v = 0; }
+    }
+
+    $('#refreshStatsBtn').addEventListener('click', async e => {
+        await withLoading(e.currentTarget, async () => {
+            await Promise.all([loadCategories(true), loadProducts(true), loadTransactions(true)]);
+            toastOk('Đã cập nhật số liệu');
+        }, 'Đang làm mới...');
+    });
+
+    async function loadAll() {
+        await Promise.all([loadCategories(true), loadProducts(true), loadTransactions(true)]);
+    }
+
+    function emptyState(icon, title, sub, extraClass = '') {
+        return `
+        <div class="${extraClass} py-12 text-center">
+          <div class="w-14 h-14 rounded-2xl bg-white/5 text-slate-500 grid place-items-center mx-auto mb-4 text-xl"><i class="fa-solid ${icon}"></i></div>
+          <div class="font-semibold text-slate-300">${escapeHtml(title)}</div>
+          <div class="text-xs text-slate-500 mt-1">${escapeHtml(sub)}</div>
+        </div>`;
+    }
+
+    document.addEventListener('click', async e => {
+        const copyBtn = e.target.closest('[data-copy]');
+        if (copyBtn) {
+            const val = copyBtn.dataset.copy;
+            try { await navigator.clipboard.writeText(val); toast('info', 'Đã sao chép ID', val); }
+            catch { toast('info', 'ID', val); }
+            return;
+        }
+
+        const delCatBtn = e.target.closest('[data-delete-cat]');
+        if (delCatBtn) {
+            const catId = delCatBtn.dataset.deleteCat;
+            if (confirm(`Bạn có chắc chắn muốn xóa danh mục ID #${catId} này không?`)) {
+                try {
+                    await api(`${CONFIG.endpoints.categories}/${catId}`, { method: 'DELETE' });
+                    toastOk('Đã xóa danh mục thành công');
+                    await loadCategories(true);
+                    await loadProducts(true);
+                } catch (err) {
+                    toastErr('Xóa danh mục thất bại', err.message);
+                }
+            }
+            return;
+        }
+
+        const txBtn = e.target.closest('[data-tx]');
+        if (txBtn) {
+            navigate('transactions');
+            $('#txProduct').value = txBtn.dataset.tx;
+            updateTxHint();
+            $('#txQty').focus();
+        }
+    });
+
+    $('#apiBaseLabel').textContent = CONFIG.API_BASE || window.location.origin;
+    if (state.token) showApp(); else showAuth();
+</script>
+</body>
+</html>
