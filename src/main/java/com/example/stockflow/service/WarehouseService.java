@@ -3,6 +3,8 @@ package com.example.stockflow.service;
 import com.example.stockflow.dto.WarehouseDTO;
 import com.example.stockflow.entity.Warehouse;
 import com.example.stockflow.repository.WarehouseRepository;
+import com.example.stockflow.exception.ConflictException;
+import com.example.stockflow.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,18 +27,18 @@ public class WarehouseService {
 
     public WarehouseDTO getWarehouseById(Long id) {
         Warehouse warehouse = warehouseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Warehouse not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));
         return mapToDTO(warehouse);
     }
 
     @Transactional
     public WarehouseDTO createWarehouse(WarehouseDTO dto) {
-        if (warehouseRepository.existsByCode(dto.getCode())) {
-            throw new RuntimeException("Warehouse code already exists: " + dto.getCode());
+        if (warehouseRepository.existsByCode(dto.getCode().trim())) {
+            throw new ConflictException("Warehouse code already exists: " + dto.getCode().trim());
         }
 
         Warehouse warehouse = Warehouse.builder()
-                .code(dto.getCode())
+                .code(dto.getCode().trim())
                 .name(dto.getName())
                 .location(dto.getLocation())
                 .description(dto.getDescription())
@@ -48,8 +50,9 @@ public class WarehouseService {
     @Transactional
     public WarehouseDTO updateWarehouse(Long id, WarehouseDTO dto) {
         Warehouse warehouse = warehouseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Warehouse not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));
 
+        warehouse.setCode(dto.getCode().trim());
         warehouse.setName(dto.getName());
         warehouse.setLocation(dto.getLocation());
         warehouse.setDescription(dto.getDescription());
@@ -60,7 +63,7 @@ public class WarehouseService {
     @Transactional
     public void deleteWarehouse(Long id) {
         Warehouse warehouse = warehouseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Warehouse not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found with id: " + id));
         warehouseRepository.delete(warehouse);
     }
 

@@ -27,9 +27,9 @@ public class StockOutDetail {
     @Column(nullable = false)
     private Integer quantity;
 
-    @Column(name = "unit_price", nullable = false)
+    @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal unitPrice;
 
-    @Column(insertable = false, updatable = false)
+    @Column(insertable = false, updatable = false, precision = 20, scale = 2)
     private BigDecimal subtotal;
 }

@@ -2,6 +2,7 @@ package com.example.stockflow.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Formula;
 
 import java.math.BigDecimal;
 
@@ -26,13 +27,29 @@ public class Product {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(name = "selling_price", nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "cost_price", nullable = false, precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal costPrice = BigDecimal.ZERO;
+
+    @Column(nullable = false, length = 30)
+    @Builder.Default
+    private String unit = "cai";
+
+    @Column(name = "min_stock_level", nullable = false)
+    @Builder.Default
+    private int minStockLevel = 10;
+
     @Column(nullable = false)
-    private Integer quantity;
+    @Builder.Default
+    private boolean active = true;
+
+    @Formula("(select coalesce(sum(i.quantity), 0) from inventory i where i.product_id = id)")
+    private Long quantity;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
+    @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 }

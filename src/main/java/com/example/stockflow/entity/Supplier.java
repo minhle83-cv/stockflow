@@ -19,9 +19,20 @@ public class Supplier {
     @Column(nullable = false, length = 150)
     private String name;
 
+    @Column(name = "contact_name", length = 100)
+    private String contactName;
+
+    @Column(length = 100)
     private String email;
+
+    @Column(length = 20)
     private String phone;
+
     private String address;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean active = true;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

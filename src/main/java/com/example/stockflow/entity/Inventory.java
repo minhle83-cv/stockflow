@@ -27,6 +27,7 @@ public class Inventory {
     private Warehouse warehouse;
 
     @Column(nullable = false)
+    @Builder.Default
     private Integer quantity = 0;
 
     @Column(name = "updated_at")

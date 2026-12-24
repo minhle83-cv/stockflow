@@ -17,12 +17,12 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<String>> register(@Valid @RequestBody RegisterRequest request) {
         String result = authService.register(request);
-        return ResponseEntity.ok(ApiResponse.success(result, "Registration successful"));
+        return ApiResponse.created("Registration successful", result);
     }
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authService.login(request);
-        return ResponseEntity.ok(ApiResponse.success(response, "Login successful"));
+        return ApiResponse.ok("Login successful", response);
     }
 }

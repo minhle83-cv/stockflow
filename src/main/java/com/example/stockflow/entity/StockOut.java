@@ -35,9 +35,11 @@ public class StockOut {
 
     private String note;
 
-    @Column(name = "total_amount")
+    @Column(name = "total_amount", nullable = false, precision = 20, scale = 2)
+    @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
+    @Builder.Default
     private String status = "COMPLETED";
 
     @Column(name = "created_at", updatable = false)

@@ -1,58 +1,108 @@
 package com.example.stockflow.exception;
 
 import com.example.stockflow.dto.ApiResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    // 1. Bắt lỗi không tìm thấy tài nguyên (404 Not Found)
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleResourceNotFoundException(ResourceNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(ApiResponse.error(404, ex.getMessage()));
-    }
-
-    // 2. Bắt các lỗi nghiệp vụ chung / BadRequest (400 Bad Request)
     @ExceptionHandler(BadRequestException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBadRequestException(BadRequestException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(400, ex.getMessage()));
+    ResponseEntity<ApiResponse<Void>> badRequest(BadRequestException ex) {
+        return ApiResponse.respond(HttpStatus.BAD_REQUEST, ex.getMessage(), null);
     }
 
-    // 3. Bắt các ngoại lệ Runtime còn lại (400 Bad Request)
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<ApiResponse<Void>> handleRuntimeException(RuntimeException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(400, ex.getMessage()));
+    @ExceptionHandler(ResourceNotFoundException.class)
+    ResponseEntity<ApiResponse<Void>> notFound(ResourceNotFoundException ex) {
+        return ApiResponse.respond(HttpStatus.NOT_FOUND, ex.getMessage(), null);
     }
 
-    // 4. Bắt lỗi Validation đầu vào từ @Valid (400 Bad Request)
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse> handleValidationException(
-            MethodArgumentNotValidException ex) {
+    @ExceptionHandler(ConflictException.class)
+    ResponseEntity<ApiResponse<Void>> conflict(ConflictException ex) {
+        return ApiResponse.respond(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
 
-        Map<String, String> errors = new HashMap<>();
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiResponse<Void>> constraintConflict() {
+        return ApiResponse.respond(HttpStatus.CONFLICT, "The operation conflicts with existing data", null);
+    }
 
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<?> authenticationFailed(AuthenticationException ex) {
+        if (ex instanceof AuthenticationServiceException) {
+            return unexpected(ex);
+        }
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(ApiResponse.body(401, "Invalid credentials or inactive account", null));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ApiResponse<Void>> forbidden() {
+        return ApiResponse.respond(HttpStatus.FORBIDDEN, "Access denied", null);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Map<String, String> fields = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(error ->
-                errors.put(error.getField(), error.getDefaultMessage())
-        );
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.success(errors, "Validation failed"));
+                fields.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        return validation(headers, fields);
     }
 
-    // 5. Bắt tất cả các lỗi hệ thống không xác định (500 Internal Server Error)
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (status.is5xxServerError()) {
+            return handleExceptionInternal(ex, null, headers, status, request);
+        }
+        Map<String, String> fields = new LinkedHashMap<>();
+        ex.getParameterValidationResults().forEach(result -> {
+            String name = result.getMethodParameter().getParameterName();
+            result.getResolvableErrors().forEach(error -> fields.putIfAbsent(name, error.getDefaultMessage()));
+        });
+        return validation(headers, fields);
+    }
+
+    private ResponseEntity<Object> validation(HttpHeaders headers, Map<String, String> fields) {
+        return ResponseEntity.badRequest().headers(headers)
+                .body(ApiResponse.body(400, "Validation failed", fields));
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (status.is5xxServerError()) {
+            log.error("API request failed", ex);
+        }
+        HttpStatus known = HttpStatus.resolve(status.value());
+        String message = status.is5xxServerError() ? "Internal server error"
+                : known == null ? "Request failed" : known.getReasonPhrase();
+        return super.handleExceptionInternal(ex, ApiResponse.body(status.value(), message, null),
+                headers, status, request);
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleGlobalException(Exception ex) {
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(500, ex.getMessage()));
+    ResponseEntity<ApiResponse<Void>> unexpected(Exception ex) {
+        log.error("API request failed", ex);
+        return ApiResponse.respond(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", null);
     }
 }

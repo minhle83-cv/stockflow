@@ -18,7 +18,12 @@ public class ProductResponse {
     private String name;
     private String description;
     private BigDecimal price;
-    private Integer quantity;
+    private Long quantity;
+    private String unit;
+    private BigDecimal costPrice;
+    private BigDecimal sellingPrice;
+    private int minStockLevel;
+    private boolean active;
     private Long categoryId;
     private String categoryName;
 }

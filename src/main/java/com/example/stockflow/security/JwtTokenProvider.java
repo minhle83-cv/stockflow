@@ -1,6 +1,9 @@
 package com.example.stockflow.security;
 
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
+import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
@@ -8,60 +11,44 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 
 @Component
 public class JwtTokenProvider {
 
-    @Value("${app.jwt-secret:9a2f8c2e4b1d6e7f8a3c5b9d2e4f6a8c1b3d5e7f9a2b4c6d8e0f2a4b6c8d1e3f}")
-    private String jwtSecret;
+    private final SecretKey key;
+    private final JwtParser parser;
+    private final long expirationMillis;
 
-    @Value("${app.jwt-expiration-milliseconds:86400000}") // 24 giờ
-    private long jwtExpirationDate;
-
-    private SecretKey key() {
-        return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+    public JwtTokenProvider(@Value("${jwt.secret}") String secret,
+            @Value("${jwt.expiration}") long expirationMillis) {
+        if (secret.isBlank() || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalArgumentException("Set JWT_SECRET to a random value of at least 32 bytes");
+        }
+        if (expirationMillis <= 0) {
+            throw new IllegalArgumentException("JWT_EXPIRATION_MS must be positive");
+        }
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.parser = Jwts.parser().verifyWith(key).build();
+        this.expirationMillis = expirationMillis;
     }
 
-    // Tạo Token từ Authentication
     public String generateToken(Authentication authentication) {
-        String username = authentication.getName();
-        Date currentDate = new Date();
-        Date expireDate = new Date(currentDate.getTime() + jwtExpirationDate);
-
+        Instant now = Instant.now();
         return Jwts.builder()
-                .subject(username)
-                .issuedAt(currentDate)
-                .expiration(expireDate)
-                .signWith(key())
+                .subject(authentication.getName())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusMillis(expirationMillis)))
+                .signWith(key)
                 .compact();
     }
 
-    // Trích xuất Username từ Token
-    public String getUsernameFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .verifyWith(key())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-        return claims.getSubject();
-    }
-
-    // Alias hỗ trợ hàm getUsernameFromJWT nếu có nơi khác gọi
-    public String getUsernameFromJWT(String token) {
-        return getUsernameFromToken(token);
-    }
-
-    // Validate tính hợp lệ của Token
-    public boolean validateToken(String token) {
-        try {
-            Jwts.parser()
-                    .verifyWith(key())
-                    .build()
-                    .parseSignedClaims(token);
-            return true;
-        } catch (JwtException | IllegalArgumentException e) {
-            return false;
+    String getUsernameFromToken(String token) {
+        Claims claims = parser.parseSignedClaims(token).getPayload();
+        if (claims.getExpiration() == null) {
+            throw new JwtException("Missing token expiration");
         }
+        return claims.getSubject();
     }
 }

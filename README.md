@@ -1,84 +1,53 @@
-# 📦 StockFlow — Hệ thống Quản lý Kho hàng & Điều phối Nhập/Xuất
+# StockFlow Final
 
-**StockFlow** là ứng dụng web Full-stack hỗ trợ số hóa quy trình quản lý kho hàng quy mô vừa và nhỏ. Hệ thống giúp theo dõi danh mục sản phẩm theo mã định danh duy nhất (SKU), điều phối giao dịch nhập/xuất theo thời gian thực, tự động cảnh báo ngưỡng tồn kho và bảo vệ toàn vẹn dữ liệu ở nhiều lớp.
+StockFlow là hệ thống quản lý kho dạng monolith, phục vụ REST API và giao diện tại [localhost:8081](http://localhost:8081). Dashboard đọc dữ liệu MySQL qua API. Phiếu nhập/xuất nhiều dòng cập nhật tồn theo SKU và kho trong cùng transaction.
 
----
+| Thành phần | Môi trường Final |
+|---|---|
+| Workspace | `D:\Java Folder\stockflow-final`, nhánh `feature/final` |
+| Backend | Spring Boot 4.1.2, Spring Security/JWT, Data JPA, Bean Validation |
+| Frontend | HTML, CSS, Vanilla JavaScript, Fetch, Chart.js 4.5.1, Lucide 0.468.0 |
+| Build | Java release 21, đã kiểm tra trên Temurin 25.0.5; Maven Wrapper 3.3.4, Maven 3.10.0 |
+| Database | MySQL 8, `127.0.0.1:3306/stockflow_final_demo_db` |
 
-## 🚀 Tính năng nổi bật
+## Chạy và đăng nhập
 
-- **Xác thực & Bảo mật API:** Đăng ký, đăng nhập người dùng với mật khẩu mã hóa **BCrypt**; bảo vệ toàn bộ các API nghiệp vụ bằng **Spring Security + JWT** (tự động đăng xuất và điều hướng về trang đăng nhập khi phiên hết hạn).
-- **Quản lý Danh mục & Sản phẩm (CRUD):**
-  - Phân loại sản phẩm theo danh mục.
-  - Chống trùng lặp mã sản phẩm (**SKU**) ở cả tầng nghiệp vụ và cơ sở dữ liệu.
-  - Tự động gắn nhãn cảnh báo mức tồn kho trực quan (*An toàn* >= 10, *Sắp hết hàng* < 10, *Hết hàng* = 0).
-  - Hỗ trợ tìm kiếm nhanh và phân trang dữ liệu phía máy chủ (`Pageable`).
-- **Điều phối Nhập / Xuất kho (`IMPORT` / `EXPORT`):**
-  - Tự động cập nhật số lượng tồn kho ngay lập tức khi phát sinh phiếu nhập/xuất và lưu vết toàn bộ lịch sử giao dịch.
-  - Đảm bảo tính đồng bộ tuyệt đối qua **`@Transactional`** (tự động hoàn tác toàn bộ thao tác nếu xảy ra lỗi giữa chừng).
-  - Chặn tuyệt đối các giao dịch xuất vượt quá số lượng tồn kho hiện tại.
-- **Toàn vẹn dữ liệu & Xử lý lỗi tập trung:**
-  - Kiểm soát xóa đồng bộ dữ liệu liên kết (`Cascade`) kèm hộp thoại xác nhận tránh thao tác nhầm.
-  - Xử lý và chuẩn hóa mọi thông báo lỗi qua **`GlobalExceptionHandler`**.
-- **Dashboard Thống kê:** Tổng hợp trực quan số lượng danh mục, tổng mặt hàng, tổng tồn kho và danh sách hàng hóa cần nhập bổ sung.
+Nếu ứng dụng chưa chạy, mở PowerShell ở workspace Final rồi chạy:
 
----
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Final.ps1
+```
 
-## 🛠️ Công nghệ sử dụng
+Thêm `-Build` ở lần chạy đầu hoặc sau khi thay đổi mã để Maven Wrapper build và chạy test trước khi mở ứng dụng. Script kiểm tra thư mục, nhánh và cổng 8081, nạp mật khẩu MySQL cùng JWT key từ DPAPI local và ghim JDBC URL của schema demo. Hibernate chạy `validate`. Nếu Final đã mở trên 8081, dùng phiên đang chạy.
 
-- **Backend:** Java 17+, Spring Boot, Spring Security, Spring Data JPA, JWT (JSON Web Token)
-- **Database:** MySQL 8.0+
-- **Frontend:** HTML5, Tailwind CSS, Vanilla JavaScript (SPA - Fetch API)
-- **Công cụ hỗ trợ:** Maven, Git
+Xem mật khẩu của `demo.admin`, `demo.warehouse` hoặc `demo.sales` trong terminal cá nhân:
 
----
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Get-DemoLogins.ps1
+```
 
-## 🗄️ Kiến trúc Cơ sở dữ liệu
+Mật khẩu demo được lưu bằng DPAPI trong hồ sơ Windows và dạng BCrypt trong MySQL. Chỉ chạy lệnh hiển thị mật khẩu ở terminal riêng. Nếu MySQL local chưa có schema demo, dùng `scripts/Initialize-Demo.ps1` với cách gọi PowerShell tương tự. Script dừng nếu schema demo đã tồn tại. Các file SQL trong `database/` tách schema, role/tài khoản và dữ liệu mẫu.
 
-Hệ thống được thiết kế theo mô hình quan hệ chuẩn hóa gồm **4 bảng chính**:
+Nếu chạy bằng IDE, chọn cổng `8081`, dùng schema demo và cấp `DB_PASSWORD` cùng `JWT_SECRET` qua Run Configuration local. Kiểm tra các biến ghi đè URL nếu đã cấu hình từ bản cũ. Khi cần thay mật khẩu MySQL local, chạy `Set-LocalDatabase.ps1` để cập nhật file DPAPI.
 
-1. `users`: Lưu thông tin tài khoản, mật khẩu đã mã hóa và phân quyền.
-2. `categories`: Danh mục phân loại hàng hóa.
-3. `products`: Thông tin chi tiết từng sản phẩm, mã định danh `sku` (`UNIQUE`), đơn giá và số lượng tồn kho hiện tại `stock_quantity` (>= 0).
-4. `inventory_transactions`: Nhật ký toàn bộ các phiếu `IMPORT` / `EXPORT`, số lượng biến động, ghi chú và thời điểm phát sinh.
+### Thiết lập trên máy Windows khác
 
-    [ categories ] (1) ──────< (N) [ products ] (1) ──────< (N) [ inventory_transactions ]
+1. Clone nhánh Final vào đường dẫn của dự án: `git clone --branch feature/final --single-branch https://github.com/minhle83-cv/stockflow.git "D:\Java Folder\stockflow-final"`.
+2. Cài JDK tương thích và MySQL 8 nếu chưa có. Đặt `DB_USERNAME` trong phiên chạy nếu tài khoản local khác `root`. Chạy `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Set-LocalDatabase.ps1` để nhập mật khẩu MySQL qua prompt ẩn. Cũng có thể cấp `DB_PASSWORD` bằng cấu hình local. Script tạo file DPAPI cho chính tài khoản Windows hiện tại.
+3. Làm ấm cache Maven bằng `.\mvnw.cmd -Dtest=BackendApiTests test`. Chạy `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Initialize-Demo.ps1` để tạo schema và ba tài khoản mới. Script chỉ chạy khi schema demo chưa tồn tại.
+4. Chạy `Start-Final.ps1 -Build` theo cú pháp PowerShell ở trên. Dùng `Get-DemoLogins.ps1` để lấy mật khẩu mới trên máy đó. DPAPI từ máy khác không dùng lại được. Các lần khởi động sau dùng lại schema và credential đã thiết lập, không chạy lại seed.
 
----
+## Kiến trúc và các module
 
-## ⚙️ Hướng dẫn cài đặt & Chạy dự án (Local)
+`Trình duyệt → REST Controller → Service → Repository → MySQL`
 
-### 1. Yêu cầu môi trường
-- **JDK:** Phiên bản 17 trở lên
-- **Maven:** Phiên bản 3.8+
-- **MySQL:** Phiên bản 8.0+
+- `static/js/api.js` xử lý Fetch, Bearer token, phân trang và lỗi API. `app.js` điều hướng theo hash và quyền. `ui.js` dùng chung cho bảng, form và dialog. Các view nghiệp vụ nằm trong `dashboard.js`, `lists.js` và `receipts.js`.
+- Authentication, catalog, đối tác, kho và người dùng được phân quyền bằng Spring Security. Backend kiểm tra lại các quyền mà giao diện đang hiển thị.
+- Inventory là nguồn tồn duy nhất. Phiếu nhập/xuất ghi chứng từ và số dư trong một transaction. Màn hình lịch sử đọc từng dòng phiếu; dashboard đối soát từ các bảng thật.
+- Toàn bộ JS thực thi, icon, Chart.js và ảnh đăng nhập được phục vụ cùng origin. Giao diện dùng CSS cục bộ và font sans-serif hệ thống. Ảnh kho của [imeenhae trên Pexels](https://www.pexels.com/photo/photo-of-warehouse-4277794/) được dùng theo [giấy phép Pexels](https://www.pexels.com/license/). License thư viện nằm cạnh các file vendor.
 
-### 2. Khởi tạo Cơ sở dữ liệu
-Tạo một database mới trong MySQL (ví dụ: `stockflow_db`):
+## Kiểm thử và trình bày
 
-    CREATE DATABASE stockflow_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+`verify` chạy cả 13 test backend: mock API, context MySQL chỉ đọc và test nghiệp vụ với fixture rollback trong schema demo. Khi chạy Wrapper trực tiếp với test MySQL, cấp `DB_PASSWORD` trong phiên chạy. `Start-Final.ps1 -Build` nạp biến này tự động. Dùng `.\mvnw.cmd -o "-Dtest=BackendApiTests" test` khi chỉ muốn test API mock. Khi 8081 đang phục vụ từ thư mục output, có thể build bằng bản sao tạm của POM/cây `src` để giữ JAR đang chạy.
 
-### 3. Cấu hình `application.properties`
-Mở file `src/main/resources/application.properties` và cập nhật thông tin kết nối phù hợp với máy của bạn:
-
-    # Cấu hình kết nối MySQL
-    spring.datasource.url=jdbc:mysql://localhost:3306/stockflow_db?useSSL=false&serverTimezone=UTC
-    spring.datasource.username=your_mysql_username
-    spring.datasource.password=your_mysql_password
-
-    # Cấu hình JPA / Hibernate
-    spring.jpa.hibernate.ddl-auto=update
-    spring.jpa.show-sql=true
-
-    # Cấu hình JWT
-    jwt.secret=your_base64_encoded_secret_key_here
-    jwt.expiration=86400000
-
-### 4. Chạy ứng dụng
-Mở terminal tại thư mục gốc của dự án và chạy lệnh:
-
-    mvn spring-boot:run
-
-Sau khi server khởi động thành công (mặc định tại cổng `8080`), mở trình duyệt và truy cập:
-- **Giao diện Web:** `http://localhost:8080`
-
----
+Xem [kịch bản demo 6 phút](DEMO.md), [hợp đồng API](API.md), [tiến độ triển khai](PROGRESS.md) và [báo cáo audit](STOCKFLOW_ANALYSIS.md).
